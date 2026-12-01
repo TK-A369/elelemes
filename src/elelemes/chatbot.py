@@ -1,0 +1,111 @@
+import typing
+import asyncio
+
+import ollama
+
+from . import msg_passing, tools
+
+
+class ChatBot:
+    chatbot_id: int
+    model_name: str
+    llm_msgs: typing.List[typing.Dict[str, str]]
+    ollama_cl: ollama.AsyncClient
+    tui_queue: asyncio.Queue
+    input_queue: asyncio.Queue
+    awaiting_msg: bool
+    screen_content: str
+    inference_semaphore: asyncio.Semaphore
+
+    def __init__(
+            self,
+            chatbot_id: int,
+            ollama_cl: ollama.AsyncClient,
+            tui_queue: asyncio.Queue,
+            inference_semaphore: typing.Optional[asyncio.Semaphore] = None):
+        self.chatbot_id = chatbot_id
+        self.model_name = 'gemma4:e4b'
+        self.llm_msgs = []
+        self.ollama_cl = ollama_cl
+        self.tui_queue = tui_queue
+        self.input_queue = asyncio.Queue()
+        self.awaiting_msg = True
+        self.screen_content = ''
+        self.inference_semaphore = inference_semaphore or asyncio.Semaphore(1)
+
+    async def print(self, s):
+        self.screen_content += s
+        await self.tui_queue.put(msg_passing.TuiTextMsg(self.chatbot_id, s))
+
+    async def worker_task(self):
+        while True:
+            if self.awaiting_msg:
+                await self.tui_queue.put(
+                    msg_passing.TuiAwaitInputMsg(self.chatbot_id))
+                in_msg = await self.input_queue.get()
+                self.llm_msgs.append({'role': 'user', 'content': in_msg})
+
+                self.awaiting_msg = False
+
+            await self.print("Generating...\n")
+
+            async with self.inference_semaphore:
+                resp_stream = await self.ollama_cl.chat(
+                    model=self.model_name,
+                    messages=self.llm_msgs,
+                    tools=tools.tools_list,
+                    stream=True)
+                prev_status = ''
+                full_thinking = ""
+                full_resp = ""
+                tool_calls_reqs = []
+                async for chunk in resp_stream:
+                    thinking = chunk.message.thinking
+                    if thinking:
+                        if prev_status != 'think':
+                            await self.print("\n## Thinks:\n")
+                            prev_status = 'think'
+                        await self.print(thinking)
+                        full_thinking += thinking
+
+                    cont = chunk.message.content
+                    if cont:
+                        if prev_status != 'response':
+                            await self.print("\n## Responds:\n")
+                            prev_status = 'response'
+                        await self.print(cont)
+                        full_resp += cont
+
+                    tool_calls = chunk.message.tool_calls
+                    if tool_calls:
+                        for tc in tool_calls:
+                            await self.print(
+                                f"\n## Calls tool {tc.function.name}\n")
+                        tool_calls_reqs.extend(tool_calls)
+
+                    if chunk.done:
+                        await self.print("\n## Done!\n")
+                        self.awaiting_msg = True
+
+                await self.print('\n')
+
+                assistant_msg = {'role': 'assistant', 'content': full_resp}
+                if full_thinking:
+                    assistant_msg['thinking'] = full_thinking
+                if tool_calls_reqs:
+                    assistant_msg['tool_calls'] = tool_calls_reqs
+                self.llm_msgs.append(assistant_msg)
+
+                if len(tool_calls_reqs) > 0:
+                    for tc in tool_calls_reqs:
+                        t_name = tc.function.name
+                        t_args = tc.function.arguments
+                        await self.print(
+                            f"## Executing tool {t_name} with args {t_args}\n")
+
+                        t_result = None
+                        # TODO
+                        t_result = 'Unknown tool!'
+                        self.llm_msgs.append(
+                            {'role': 'tool', 'tool_name': t_name, 'content': str(t_result)})
+                    self.awaiting_msg = False
