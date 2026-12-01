@@ -12,7 +12,7 @@ async def read_input(input_queue: asyncio.Queue, input_evt: asyncio.Event, promp
             msg = await prompt_session.prompt_async("> ")
         await input_queue.put(msg)
 
-async def main():
+async def amain():
     ptk.print_formatted_text("Hello world!")
 
     input_queue = asyncio.Queue()
@@ -200,5 +200,8 @@ async def main():
         if new_user_msg:
             input_evt.set()
 
+def main():
+    asyncio.run(amain())
+
 if __name__ == '__main__':
-    asyncio.run(main())
+    main()

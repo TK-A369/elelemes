@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = ''
 readme = "README.md"
 requires-python = ">=3.8"
-license = "GPL"
+license = "GPL-2.0-or-later"
 keywords = []
 authors = [
   { name = "Tomasz Kawalec", email = "tkawalec369@gmail.com" },
@@ -28,6 +28,9 @@ dependencies = [
   "ollama",
   "prompt_toolkit"
 ]
+
+[project.scripts]
+elelemes = "elelemes:main"
 
 # [project.urls]
 # Documentation = "https://github.com/Tomasz Kawalec/elelemes#readme"
