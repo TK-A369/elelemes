@@ -49,10 +49,52 @@ async def amain():
                 if chatbot_id == attached_chatbot:
                     ptk.print_formatted_text(text, end='', flush=True)
             case msg_passing.TuiAwaitInputMsg(chatbot_id):
-                ptk.print_formatted_text(f"(chatbot {chatbot_id})")
-                input_evt.set()
-                user_msg = await input_queue.get()
-                await chatbots[attached_chatbot or 0].input_queue.put(user_msg)
+                should_quit = False
+                while True:
+                    ptk.print_formatted_text(f"(chatbot {chatbot_id})")
+                    input_evt.set()
+                    user_msg = await input_queue.get()
+
+                    if len(user_msg) > 0 and user_msg[0] == '/':
+                        match user_msg[1:]:
+                            case 'help' | '?':
+                                ptk.print_formatted_text(
+                                    "Available commands: TODO")
+                            case 'exit':
+                                ptk.print_formatted_text("Goodbye!")
+                                should_quit = True
+                                break
+                            case 'detach':
+                                ptk.print_formatted_text('=' * 10)
+                                ptk.print_formatted_text(
+                                    f"Detaching from chatbot {attached_chatbot}")
+                                ptk.print_formatted_text('=' * 10)
+                                attached_chatbot = None
+                            case 'attach':
+                                ptk.print_formatted_text(
+                                    f"Select chatbot ({
+                                        ', '.join(map(str, sorted(chatbots.keys())))})")
+                                input_evt.set()
+                                new_chatbot_id = int(await input_queue.get())
+                                assert new_chatbot_id in chatbots.keys()
+                                ptk.print_formatted_text('=' * 10)
+                                ptk.print_formatted_text(
+                                    f"Attaching to chatbot {new_chatbot_id} (previously was {attached_chatbot})")
+                                ptk.print_formatted_text('=' * 10)
+                                attached_chatbot = new_chatbot_id
+                                ptk.print_formatted_text(
+                                    chatbots[attached_chatbot].screen_content,
+                                    end='',
+                                    flush=True)
+                            case _:
+                                ptk.print_formatted_text(
+                                    f"Invalid command: {user_msg}")
+                    else:
+                        break
+                if should_quit:
+                    break
+
+                await chatbots[chatbot_id].input_queue.put(user_msg)
 
 
 def main():
