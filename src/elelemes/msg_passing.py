@@ -2,16 +2,26 @@ import abc
 import dataclasses
 
 
-class TuiMsg(abc.ABC):
+class MainMsg(abc.ABC):
     pass
 
 
 @dataclasses.dataclass
-class TuiTextMsg(TuiMsg):
+class MainTextMsg(MainMsg):
     chatbot_id: int
     text: str
 
 
 @dataclasses.dataclass
-class TuiAwaitInputMsg(TuiMsg):
+class MainAwaitInputMsg(MainMsg):
     chatbot_id: int
+
+
+@dataclasses.dataclass
+class MainInputAvailableMsg(MainMsg):
+    msg: str
+
+
+@dataclasses.dataclass
+class MainInterrupt(MainMsg):
+    pass

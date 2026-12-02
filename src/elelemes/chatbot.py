@@ -41,7 +41,7 @@ class ChatBot:
         while True:
             if self.awaiting_msg:
                 await self.tui_queue.put(
-                    msg_passing.TuiAwaitInputMsg(self.chatbot_id))
+                    msg_passing.MainAwaitInputMsg(self.chatbot_id))
                 in_msg = await self.input_queue.get()
                 self.llm_msgs.append({'role': 'user', 'content': in_msg})
 
