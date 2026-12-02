@@ -25,3 +25,12 @@ class MainInputAvailableMsg(MainMsg):
 @dataclasses.dataclass
 class MainInterrupt(MainMsg):
     pass
+
+
+class TuiAppMsg(abc.ABC):
+    pass
+
+
+@dataclasses.dataclass
+class TuiAppPrintMsg(TuiAppMsg):
+    text: str

@@ -27,7 +27,7 @@ class ChatBot:
         self.model_name = 'gemma4:e4b'
         self.llm_msgs = []
         self.ollama_cl = ollama_cl
-        self.tui_queue = tui_queue
+        self.main_queue = tui_queue
         self.input_queue = asyncio.Queue()
         self.awaiting_msg = True
         self.screen_content = ''
@@ -35,12 +35,12 @@ class ChatBot:
 
     async def print(self, s):
         self.screen_content += s
-        await self.tui_queue.put(msg_passing.TuiTextMsg(self.chatbot_id, s))
+        await self.main_queue.put(msg_passing.MainTextMsg(self.chatbot_id, s))
 
     async def worker_task(self):
         while True:
             if self.awaiting_msg:
-                await self.tui_queue.put(
+                await self.main_queue.put(
                     msg_passing.MainAwaitInputMsg(self.chatbot_id))
                 in_msg = await self.input_queue.get()
                 self.llm_msgs.append({'role': 'user', 'content': in_msg})

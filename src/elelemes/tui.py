@@ -18,7 +18,7 @@ from . import msg_passing
 
 
 async def create_app(
-        main_queue: asyncio.Queue):
+        main_queue: asyncio.Queue) -> asyncio.Queue:
     kb = ptk.key_binding.KeyBindings()
     main_view = ptk.layout.controls.FormattedTextControl(
         "Hello world!\nLorem ipsum dolor sit amet")
@@ -46,6 +46,17 @@ async def create_app(
     async def kb_prompt_enter(event):
         await main_queue.put(msg_passing.MainInputAvailableMsg(buffer.document.text))
         buffer.set_document(ptk.document.Document())
-        main_view.text += "\nabc"
+
+    tui_app_queue = asyncio.Queue()
+    async def worker():
+        while True:
+            msg = await tui_app_queue.get()
+            match msg:
+                case msg_passing.TuiAppPrintMsg(text):
+                    main_view.text += text
+                    ptk_app.invalidate()
 
     asyncio.create_task(ptk_app.run_async())
+    asyncio.create_task(worker())
+    
+    return tui_app_queue
