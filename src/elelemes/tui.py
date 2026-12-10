@@ -93,11 +93,18 @@ async def create_app(
     tui_app_queue = asyncio.Queue()
 
     async def worker():
+        nonlocal scroll_row
         while True:
             msg = await tui_app_queue.get()
             match msg:
                 case msg_passing.TuiAppPrintMsg(text):
+                    info = main_view_window.render_info
+                    prev_line_count = None
+                    if info is not None:
+                        prev_line_count = info.ui_content.line_count
                     main_view_control.text += text
+                    if scroll_row + 1 == prev_line_count:
+                        scroll_row = main_view_window.render_info.ui_content.line_count - 1
                     ptk_app.invalidate()
 
     asyncio.create_task(ptk_app.run_async())

@@ -54,7 +54,8 @@ class ChatBot:
                     model=self.model_name,
                     messages=self.llm_msgs,
                     tools=tools.tools_list,
-                    stream=True)
+                    stream=True,
+                    keep_alive='10m')
                 prev_status = ''
                 full_thinking = ""
                 full_resp = ""
@@ -84,7 +85,7 @@ class ChatBot:
                         tool_calls_reqs.extend(tool_calls)
 
                     if chunk.done:
-                        await self.print("\n## Done!\n")
+                        await self.print(f"\n## Done! Tokens used: {chunk.prompt_eval_count} input and {chunk.eval_count} output\n")
                         self.awaiting_msg = True
 
                 await self.print('\n')
