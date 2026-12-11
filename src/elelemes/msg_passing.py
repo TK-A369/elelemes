@@ -1,14 +1,18 @@
 import abc
 import dataclasses
+import typing
 
 
+# ====
+# Main
+# ====
 class MainMsg(abc.ABC):
     pass
 
 
 @dataclasses.dataclass
 class MainTextMsg(MainMsg):
-    chatbot_id: int
+    chatbot_id: typing.Optional[int]
     text: str
 
 
@@ -27,6 +31,14 @@ class MainInterrupt(MainMsg):
     pass
 
 
+@dataclasses.dataclass
+class MainShutdown(MainMsg):
+    pass
+
+
+# ===
+# TUI
+# ===
 class TuiAppMsg(abc.ABC):
     pass
 

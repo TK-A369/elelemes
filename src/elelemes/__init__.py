@@ -48,7 +48,7 @@ async def amain():
         main_msg: msg_passing.MainMsg = await main_queue.get()
         match main_msg:
             case msg_passing.MainTextMsg(chatbot_id, text):
-                if chatbot_id == attached_chatbot:
+                if chatbot_id is None or chatbot_id == attached_chatbot:
                     await print_ptk(text)
             case msg_passing.MainAwaitInputMsg(chatbot_id):
                 await print_ptk(f"(chatbot {chatbot_id} awaits input)\n")
@@ -91,6 +91,9 @@ async def amain():
                 await print_ptk('\n' + '=' * 10 + '\n')
                 await print_ptk("Interrupted!\n")
                 await print_ptk('=' * 10 + '\n')
+            case msg_passing.MainShutdown():
+                await print_ptk("Goodbye!\n")
+                break
 
 
 def main():

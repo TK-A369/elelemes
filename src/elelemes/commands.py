@@ -1,5 +1,8 @@
+import asyncio
 import typing
 import dataclasses
+
+from . import msg_passing
 
 
 @dataclasses.dataclass
@@ -7,31 +10,17 @@ class Command:
     name: str
     aliases: typing.List[str]
     descr: str
-    fn: typing.Callable[[typing.List[str], typing.Callable[[str], None]], None]
-
-
-def _cmd_help(args: typing.List[str], print_ptk: typing.Callable[[str], None]):
-    print_ptk("Available commands:\n")
-    for c in cmds:
-        aliases = f" (a.k.a. {', '.join(c.aliases)})"
-        print_ptk(f" - {c.name}{aliases} - {c.descr}\n")
-
-
-def _cmd_exit():
-    pass
 
 
 cmds = [
     Command(
         'help',
         ['?'],
-        "Display the list of available commands and their descriptions",
-        _cmd_help),
+        "Display the list of available commands and their descriptions"),
     Command(
         'exit',
         ['quit'],
-        "Terminate the application",
-        _cmd_exit)]
+        "Terminate the application")]
 cmds_dict = {name: cmd for cmd in cmds for name in [cmd.name] + cmd.aliases}
 
 
@@ -66,3 +55,36 @@ def tokenize_cmd(cmd_str: str):
                 tokens[-1] += ch
         prev_ch = ch
     return tokens
+
+
+class CmdExecutor:
+    print_ptk: typing.Callable[[str], None]
+    main_queue: asyncio.Queue
+    cmd_fns: typing.Dict[str, typing.Callable[[typing.List[str]], None]]
+
+    def __init__(self, main_queue: asyncio.Queue):
+        self.main_queue = main_queue
+
+        def print_ptk(s: str):
+            self.main_queue.put_nowait(msg_passing.MainTextMsg(None, s))
+        self.print_ptk = print_ptk
+
+        def _cmd_help(args: typing.List[str]):
+            print_ptk("Available commands:\n")
+            for c in cmds:
+                aliases = f" (a.k.a. {', '.join(c.aliases)})"
+                print_ptk(f" - {c.name}{aliases} - {c.descr}\n")
+
+        def _cmd_exit(args: typing.List[str]):
+            self.main_queue.put(msg_passing.MainShutdown())
+        self.cmd_fns = {
+            'help': _cmd_help}
+
+    def exec(self, cmd_str: str):
+        tokens = tokenize_cmd(cmd_str)
+        if tokens[0] in cmds:
+            cmd = cmds[tokens[0]]
+            self.cmd_fns[cmd.name](tokens)
+        else:
+            self.print_ptk(
+                f"Command {tokens[0]} doesn't exist - type /help for a list of available commands\n")
