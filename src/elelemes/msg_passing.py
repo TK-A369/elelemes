@@ -36,6 +36,11 @@ class MainShutdown(MainMsg):
     pass
 
 
+@dataclasses.dataclass
+class MainAttachChatbot(MainMsg):
+    chatbot_id: typing.Optional[int]
+
+
 # ===
 # TUI
 # ===

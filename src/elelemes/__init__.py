@@ -43,6 +43,8 @@ async def amain():
         asyncio.create_task(cb.worker_task())
     new_chatbot()
 
+    cmd_executor = commands.CmdExecutor(main_queue)
+
     new_user_msg = True
     while True:
         main_msg: msg_passing.MainMsg = await main_queue.get()
@@ -54,37 +56,7 @@ async def amain():
                 await print_ptk(f"(chatbot {chatbot_id} awaits input)\n")
             case msg_passing.MainInputAvailableMsg(user_msg):
                 if len(user_msg) > 0 and user_msg[0] == '/':
-                    match user_msg[1:]:
-                        case 'help' | '?':
-                            await print_ptk(
-                                "Available commands: TODO\n")
-                        case 'exit':
-                            await print_ptk("Goodbye!\n")
-                            should_quit = True
-                            break
-                        case 'detach':
-                            await print_ptk('=' * 10 + '\n')
-                            await print_ptk(
-                                f"Detaching from chatbot {attached_chatbot}\n")
-                            await print_ptk('=' * 10 + '\n')
-                            attached_chatbot = None
-                        case 'attach':
-                            dialog = ptk.shortcuts.input_dialog(
-                                    title="Attach",
-                                    text=f"Select chatbot ({
-                                    ', '.join(map(str, sorted(chatbots.keys())))})\n")
-                            new_chatbot_id = int(await dialog.run())
-                            assert new_chatbot_id in chatbots.keys()
-                            await print_ptk('=' * 10 + '\n')
-                            await print_ptk(
-                                f"Attaching to chatbot {new_chatbot_id} (previously was {attached_chatbot})\n")
-                            await print_ptk('=' * 10 + '\n')
-                            attached_chatbot = new_chatbot_id
-                            await print_ptk(
-                                chatbots[attached_chatbot].screen_content)
-                        case _:
-                            await print_ptk(
-                                f"Invalid command: {user_msg}\n")
+                    cmd_executor.exec(user_msg[1:])
                 else:
                     await chatbots[attached_chatbot].input_queue.put(user_msg)
             case msg_passing.MainInterrupt():
@@ -94,6 +66,18 @@ async def amain():
             case msg_passing.MainShutdown():
                 await print_ptk("Goodbye!\n")
                 break
+            case msg_passing.MainAttachChatbot(chatbot_id):
+                await print_ptk('\n' + '=' * 10 + '\n')
+                if attached_chatbot is not None:
+                    await print_ptk(
+                        f"Detaching from chatbot {attached_chatbot}\n")
+                if chatbot_id is not None:
+                    await print_ptk(
+                        f"Attaching to chatbot {chatbot_id}\n")
+                attached_chatbot = chatbot_id
+                await print_ptk('=' * 10 + '\n')
+                if chatbot_id is not None:
+                    await print_ptk(chatbots[chatbot_id].screen_content)
 
 
 def main():
