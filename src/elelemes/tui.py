@@ -23,7 +23,7 @@ async def create_app(
 
     main_view_kb = ptk.key_binding.KeyBindings()
     main_view_control = ptk.layout.controls.FormattedTextControl(
-        "Hello world!\nLorem ipsum dolor sit amet",
+        "",
         get_cursor_position=lambda: ptk.data_structures.Point(0, scroll_row),
         key_bindings=main_view_kb)
     main_view_window = ptk.layout.Window(

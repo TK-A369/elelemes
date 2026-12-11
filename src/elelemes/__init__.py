@@ -4,25 +4,20 @@ import asyncio
 import prompt_toolkit as ptk
 import ollama
 
-from . import tools, tui, chatbot, msg_passing
+from . import tools, tui, chatbot, msg_passing, commands
 
 
 async def amain():
 
-    # input_queue = asyncio.Queue()
-    # input_evt = asyncio.Event()
     main_queue = asyncio.Queue()
-    # ptk_keybindings = ptk.key_binding.KeyBindings()
-    # prompt_session = ptk.PromptSession(key_bindings=ptk_keybindings)
-    # asyncio.create_task(tui.read_input_task(
-    #     input_queue, input_evt, prompt_session))
 
     tui_app_queue = await tui.create_app(main_queue)
 
     async def print_ptk(text):
         await tui_app_queue.put(msg_passing.TuiAppPrintMsg(text))
 
-    await print_ptk("Hello world!")
+    await print_ptk("Hello world!\n")
+    await print_ptk(repr(commands.cmds_dict) + '\n')
 
     next_chatbot_id = 0
 
@@ -47,10 +42,6 @@ async def amain():
         attached_chatbot = cb_id
         asyncio.create_task(cb.worker_task())
     new_chatbot()
-
-    # @ptk_keybindings.add('c-d')
-    # def keyboard_interrupt_handler(event):
-    #     tui_queue.put_nowait(msg_passing.TuiInterrupt())
 
     new_user_msg = True
     while True:
@@ -78,11 +69,11 @@ async def amain():
                             await print_ptk('=' * 10 + '\n')
                             attached_chatbot = None
                         case 'attach':
-                            await print_ptk(
-                                f"Select chatbot ({
+                            dialog = ptk.shortcuts.input_dialog(
+                                    title="Attach",
+                                    text=f"Select chatbot ({
                                     ', '.join(map(str, sorted(chatbots.keys())))})\n")
-                            input_evt.set()
-                            new_chatbot_id = int(await input_queue.get())
+                            new_chatbot_id = int(await dialog.run())
                             assert new_chatbot_id in chatbots.keys()
                             await print_ptk('=' * 10 + '\n')
                             await print_ptk(
