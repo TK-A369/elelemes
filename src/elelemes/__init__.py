@@ -43,7 +43,7 @@ async def amain():
         asyncio.create_task(cb.worker_task())
     new_chatbot()
 
-    cmd_executor = commands.CmdExecutor(main_queue)
+    cmd_executor = commands.CmdExecutor(main_queue, chatbots)
 
     new_user_msg = True
     while True:
@@ -52,32 +52,43 @@ async def amain():
             case msg_passing.MainTextMsg(chatbot_id, text):
                 if chatbot_id is None or chatbot_id == attached_chatbot:
                     await print_ptk(text)
+
             case msg_passing.MainAwaitInputMsg(chatbot_id):
                 await print_ptk(f"(chatbot {chatbot_id} awaits input)\n")
+
             case msg_passing.MainInputAvailableMsg(user_msg):
                 if len(user_msg) > 0 and user_msg[0] == '/':
-                    cmd_executor.exec(user_msg[1:])
+                    await cmd_executor.exec(user_msg[1:])
                 else:
-                    await chatbots[attached_chatbot].input_queue.put(user_msg)
+                    if attached_chatbot in chatbots:
+                        await chatbots[attached_chatbot].input_queue.put(user_msg)
+                    else:
+                        await print_ptk("You are not attached to any chatbot right now\n")
+
             case msg_passing.MainInterrupt():
                 await print_ptk('\n' + '=' * 10 + '\n')
                 await print_ptk("Interrupted!\n")
                 await print_ptk('=' * 10 + '\n')
+
             case msg_passing.MainShutdown():
                 await print_ptk("Goodbye!\n")
                 break
+
             case msg_passing.MainAttachChatbot(chatbot_id):
-                await print_ptk('\n' + '=' * 10 + '\n')
-                if attached_chatbot is not None:
-                    await print_ptk(
-                        f"Detaching from chatbot {attached_chatbot}\n")
-                if chatbot_id is not None:
-                    await print_ptk(
-                        f"Attaching to chatbot {chatbot_id}\n")
-                attached_chatbot = chatbot_id
-                await print_ptk('=' * 10 + '\n')
-                if chatbot_id is not None:
-                    await print_ptk(chatbots[chatbot_id].screen_content)
+                if chatbot_id is None or chatbot_id in chatbots:
+                    await print_ptk('\n' + '=' * 10 + '\n')
+                    if attached_chatbot is not None:
+                        await print_ptk(
+                            f"Detaching from chatbot {attached_chatbot}\n")
+                    if chatbot_id is not None:
+                        await print_ptk(
+                            f"Attaching to chatbot {chatbot_id}\n")
+                    attached_chatbot = chatbot_id
+                    await print_ptk('=' * 10 + '\n')
+                    if chatbot_id is not None:
+                        await print_ptk(chatbots[chatbot_id].screen_content)
+                else:
+                    await print_ptk(f"Chatbot with ID {chatbot_id} doesn't exist\n")
 
 
 def main():

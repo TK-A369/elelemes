@@ -2,7 +2,7 @@ import asyncio
 import typing
 import dataclasses
 
-from . import msg_passing
+from . import msg_passing, chatbot
 
 
 @dataclasses.dataclass
@@ -28,7 +28,11 @@ cmds = [
     Command(
         'attach',
         [],
-        "Attach to a chatbot with given numeric ID")]
+        "Attach to a chatbot with given numeric ID"),
+    Command(
+        'list',
+        ['ls'],
+        "List all current chatbots")]
 cmds_dict = {name: cmd for cmd in cmds for name in [cmd.name] + cmd.aliases}
 
 
@@ -70,42 +74,48 @@ class CmdExecutor:
     main_queue: asyncio.Queue
     cmd_fns: typing.Dict[str, typing.Callable[[typing.List[str]], None]]
 
-    def __init__(self, main_queue: asyncio.Queue):
+    def __init__(self, main_queue: asyncio.Queue, chatbots: typing.Dict[int, chatbot.ChatBot]):
         self.main_queue = main_queue
+        self.chatbots = chatbots
 
         def print_ptk(s: str):
             self.main_queue.put_nowait(msg_passing.MainTextMsg(None, s))
         self.print_ptk = print_ptk
 
-        def _cmd_help(args: typing.List[str]):
+        async def _cmd_help(args: typing.List[str]):
             print_ptk("Available commands:\n")
             for c in cmds:
                 aliases = f" (a.k.a. {', '.join(c.aliases)})"
                 print_ptk(f" - {c.name}{aliases} - {c.descr}\n")
 
-        def _cmd_exit(args: typing.List[str]):
+        async def _cmd_exit(args: typing.List[str]):
             self.main_queue.put_nowait(msg_passing.MainShutdown())
 
-        def _cmd_detach(args: typing.List[str]):
+        async def _cmd_detach(args: typing.List[str]):
             self.main_queue.put_nowait(msg_passing.MainAttachChatbot(None))
 
-        def _cmd_attach(args: typing.List[str]):
+        async def _cmd_attach(args: typing.List[str]):
             if len(args) == 2:
                 self.main_queue.put_nowait(msg_passing.MainAttachChatbot(int(args[1])))
             else:
                 print_ptk("Usage: /attach [id]\n")
 
+        async def _cmd_list(args:typing.List[str]):
+            chatbots_descrs = [f" - {cb_id} ({cb.model_name})" for cb_id, cb in chatbots.items()]
+            print_ptk(f"Existing chatbots: \n{'\n'.join(chatbots_descrs)}\n")
+
         self.cmd_fns = {
             'help': _cmd_help,
             'exit': _cmd_exit,
             'detach': _cmd_detach,
-            'attach': _cmd_attach}
+            'attach': _cmd_attach,
+            'list': _cmd_list}
 
-    def exec(self, cmd_str: str):
+    async def exec(self, cmd_str: str):
         tokens = tokenize_cmd(cmd_str)
         if tokens[0] in cmds_dict:
             cmd = cmds_dict[tokens[0]]
-            self.cmd_fns[cmd.name](tokens)
+            await self.cmd_fns[cmd.name](tokens)
         else:
             self.print_ptk(
                 f"Command \"/{tokens[0]}\" doesn't exist - type /help for a list of available commands\n")
