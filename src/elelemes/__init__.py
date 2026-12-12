@@ -11,7 +11,8 @@ async def amain():
 
     main_queue = asyncio.Queue()
 
-    tui_app_queue = await tui.create_app(main_queue)
+    tui_manager = tui.TuiManager(main_queue)
+    tui_app_queue = tui_manager.tui_app_queue
 
     async def print_ptk(text):
         await tui_app_queue.put(msg_passing.TuiAppPrintMsg(text))

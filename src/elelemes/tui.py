@@ -2,6 +2,7 @@ import abc
 import asyncio
 import dataclasses
 import datetime
+import typing
 
 import prompt_toolkit as ptk
 
@@ -10,8 +11,8 @@ from . import msg_passing
 
 # ChatMsg and its derived classes respresent messages visible to the user
 class ChatEntry(abc.ABC):
-    @abc.abstractmethod
     @property
+    @abc.abstractmethod
     def timestamp(self):
         ...
 
@@ -64,6 +65,7 @@ class ChatToolEntry(ChatEntry):
     def timestamp(self):
         return self._timestamp
 
+
 @dataclasses.dataclass
 class ChatSystemEntry(ChatEntry):
     msg: str
@@ -85,97 +87,103 @@ class ChatSystemEntry(ChatEntry):
 #         await input_queue.put(msg)
 
 
-async def create_app(
-        main_queue: asyncio.Queue) -> asyncio.Queue:
-    scroll_row = 0
+class TuiManager:
+    main_queue: asyncio.Queue
+    scroll_row: int
+    ptk_app: ptk.Application
+    tui_app_queue: asyncio.Queue
+    main_view_control: ptk.layout.controls.FormattedTextControl
+    main_view_window: ptk.layout.Window
+    user_input_window: ptk.layout.Window
 
-    main_view_kb = ptk.key_binding.KeyBindings()
-    main_view_control = ptk.layout.controls.FormattedTextControl(
-        "",
-        get_cursor_position=lambda: ptk.data_structures.Point(0, scroll_row),
-        key_bindings=main_view_kb)
-    main_view_window = ptk.layout.Window(
-        main_view_control,
-        height=ptk.layout.Dimension(preferred=1000),
-        wrap_lines=True)
+    def __init__(self, main_queue: asyncio.Queue):
+        self.main_queue = main_queue
+        self.scroll_row = 0
 
-    buffer = ptk.buffer.Buffer()
-    user_input_kb = ptk.key_binding.KeyBindings()
-    user_input_control = ptk.layout.controls.BufferControl(
-        buffer,
-        key_bindings=user_input_kb)
-    user_input_window = ptk.layout.Window(
-        user_input_control,
-        height=ptk.layout.Dimension(min=1))
+        main_view_kb = ptk.key_binding.KeyBindings()
+        self.main_view_control = ptk.layout.controls.FormattedTextControl(
+            "",
+            get_cursor_position=lambda: ptk.data_structures.Point(
+                0, self.scroll_row),
+            key_bindings=main_view_kb)
+        self.main_view_window = ptk.layout.Window(
+            self.main_view_control,
+            height=ptk.layout.Dimension(preferred=1000),
+            wrap_lines=True)
 
-    root_container = ptk.layout.containers.HSplit([
-        main_view_window,
-        ptk.layout.Window(
-            char='=',
-            height=1),
-        user_input_window])
-    layout = ptk.layout.Layout(root_container)
-    kb = ptk.key_binding.KeyBindings()
-    ptk_app = ptk.Application(
-        full_screen=True,
-        key_bindings=kb,
-        layout=layout)
+        buffer = ptk.buffer.Buffer()
+        user_input_kb = ptk.key_binding.KeyBindings()
+        user_input_control = ptk.layout.controls.BufferControl(
+            buffer,
+            key_bindings=user_input_kb)
+        self.user_input_window = ptk.layout.Window(
+            user_input_control,
+            height=ptk.layout.Dimension(min=1))
 
-    @kb.add('c-q')
-    def kb_exit(event):
-        event.app.exit()
+        root_container = ptk.layout.containers.HSplit([
+            self.main_view_window,
+            ptk.layout.Window(
+                char='=',
+                height=1),
+            self.user_input_window])
+        layout = ptk.layout.Layout(root_container)
+        kb = ptk.key_binding.KeyBindings()
+        self.ptk_app = ptk.Application(
+            full_screen=True,
+            key_bindings=kb,
+            layout=layout)
 
-    focused_index = 1
+        @kb.add('c-q')
+        def kb_exit(event):
+            event.app.exit()
 
-    @kb.add('c-n')
-    def kb_next(event):
-        nonlocal focused_index
-        if focused_index >= 1:
-            focused_index = 0
-        else:
-            focused_index += 1
-        elems = [main_view_window, user_input_window]
-        layout.focus(elems[focused_index])
+        focused_index = 1
 
-    @user_input_kb.add('enter')
-    async def kb_prompt_enter(event):
-        await main_queue.put(msg_passing.MainInputAvailableMsg(buffer.document.text))
-        buffer.set_document(ptk.document.Document())
+        @kb.add('c-n')
+        def kb_next(event):
+            nonlocal focused_index
+            if focused_index >= 1:
+                focused_index = 0
+            else:
+                focused_index += 1
+            elems = [self.main_view_window, self.user_input_window]
+            layout.focus(elems[focused_index])
 
-    @main_view_kb.add('j')
-    async def kb_down(event):
-        nonlocal scroll_row
-        scroll_row += 5
-        info = main_view_window.render_info
-        if info is not None:
-            scroll_row = min(scroll_row, info.ui_content.line_count - 1)
-        ptk_app.invalidate()
+        @user_input_kb.add('enter')
+        async def kb_prompt_enter(event):
+            await self.main_queue.put(msg_passing.MainInputAvailableMsg(buffer.document.text))
+            buffer.set_document(ptk.document.Document())
 
-    @main_view_kb.add('k')
-    async def kb_up(event):
-        nonlocal scroll_row
-        scroll_row -= 5
-        scroll_row = max(scroll_row, 0)
-        ptk_app.invalidate()
+        @main_view_kb.add('j')
+        async def kb_down(event):
+            self.scroll_row += 5
+            info = self.main_view_window.render_info
+            if info is not None:
+                self.scroll_row = min(
+                    self.scroll_row, info.ui_content.line_count - 1)
+            self.ptk_app.invalidate()
 
-    tui_app_queue = asyncio.Queue()
+        @main_view_kb.add('k')
+        async def kb_up(event):
+            self.scroll_row -= 5
+            self.scroll_row = max(self.scroll_row, 0)
+            self.ptk_app.invalidate()
 
-    async def worker():
-        nonlocal scroll_row
+        self.tui_app_queue = asyncio.Queue()
+
+        asyncio.create_task(self.ptk_app.run_async())
+        asyncio.create_task(self.worker())
+
+    async def worker(self):
         while True:
-            msg = await tui_app_queue.get()
+            msg = await self.tui_app_queue.get()
             match msg:
                 case msg_passing.TuiAppPrintMsg(text):
-                    info = main_view_window.render_info
+                    info = self.main_view_window.render_info
                     prev_line_count = None
                     if info is not None:
                         prev_line_count = info.ui_content.line_count
-                    main_view_control.text += text
-                    if scroll_row + 1 == prev_line_count:
-                        scroll_row = main_view_window.render_info.ui_content.line_count - 1
-                    ptk_app.invalidate()
-
-    asyncio.create_task(ptk_app.run_async())
-    asyncio.create_task(worker())
-
-    return tui_app_queue
+                    self.main_view_control.text += text
+                    if self.scroll_row + 1 == prev_line_count:
+                        self.scroll_row = self.main_view_window.render_info.ui_content.line_count - 1
+                    self.ptk_app.invalidate()
