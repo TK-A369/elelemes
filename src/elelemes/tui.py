@@ -1,9 +1,77 @@
+import abc
 import asyncio
+import dataclasses
+import datetime
 
 import prompt_toolkit as ptk
 
 from . import msg_passing
 
+
+# ChatMsg and its derived classes respresent messages visible to the user
+class ChatEntry(abc.ABC):
+    @abc.abstractmethod
+    @property
+    def timestamp(self):
+        ...
+
+
+@dataclasses.dataclass
+class ChatUserEntry(ChatEntry):
+    chatbot_id: int
+    msg: str
+    _timestamp: datetime.datetime
+
+    def __str__(self):
+        return f"User:\n{self.msg}"
+
+    @property
+    def timestamp(self):
+        return self._timestamp
+
+
+@dataclasses.dataclass
+class ChatAssistantEntry(ChatEntry):
+    chatbot_id: str
+    msg: str
+    thinking: typing.Optional[str]
+    in_tokens: int
+    out_tokens: int
+    _timestamp: datetime.datetime
+
+    def __str__(self):
+        tokens_str = f"(tokens usage: {self.in_tokens} input and {self.out_tokens} output)"
+        thinking_str = f"Thinks:\n{self.thinking}\n" if self.thinking is not None else ""
+        return f"Chatbot:\n{thinking_str}Responds:\n{self.msg}\n{tokens_str}"
+
+    @property
+    def timestamp(self):
+        return self._timestamp
+
+
+@dataclasses.dataclass
+class ChatToolEntry(ChatEntry):
+    tool_name: str
+    tool_args: typing.Any
+    tool_resp: str
+    tool_duration: float
+    _timestamp: datetime.datetime
+
+    def __str__(self):
+        return f"Tool {self.tool_name}({repr(self.tool_args)}):\n{self.tool_resp}\n(took {self.tool_duration}s)"
+
+    @property
+    def timestamp(self):
+        return self._timestamp
+
+@dataclasses.dataclass
+class ChatSystemEntry(ChatEntry):
+    msg: str
+    _timestamp: datetime.datetime
+
+    @property
+    def timestamp(self):
+        return self._timestamp
 
 # async def read_input_task(
 #         input_queue: asyncio.Queue,

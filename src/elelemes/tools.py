@@ -9,11 +9,18 @@ class ToolDefinition:
     name: str
     descr: str
     params: ollama.Tool.Function.Parameters
-    fn: typing.Callable
 
 
-tools_list = [
-]
+tools_defs = [
+    ToolDefinition(
+        'power',
+        'Raise a to the power of b',
+        {
+            'type': 'object',
+            'required': ['a', 'b'],
+            'properties': {
+                'a': {'type': 'number', 'description': 'The base for exponentiation'},
+                'b': {'type': 'number', 'description': 'The exponent'}}})]
 #     ToolDefinition(
 #         'bc',
 #         'Run `bc` - a standard arbitrary precision calculator commonly found on Unix-like systems.',
@@ -55,3 +62,34 @@ tools_list = [
 #         }
 #     }
 # ]
+
+tools_list = [
+    {
+        'type': 'function',
+        'function': {
+            'name': t.name,
+            'description': t.descr,
+            'parameters': t.params}} \
+    for t in tools_defs]
+
+class ToolCaller:
+    def __init__(self):
+        self.tools_fns = {}
+
+    async def call_tools(tool_calls_reqs):
+        response_msgs = []
+
+        for tc in tool_calls_reqs:
+            t_name = tc.function.name
+            t_args = tc.function.arguments
+            await self.print(
+                f"## Executing tool {t_name} with args {t_args}\n")
+
+            if t_name in self.tools_fns:
+                t_result = await self.tools_fns[t_name](t_args)
+            else:
+                t_result = "Unknown tool!"
+            response_msgs.append(
+                {'role': 'tool', 'tool_name': t_name, 'content': str(t_result)})
+
+        return response_msgs

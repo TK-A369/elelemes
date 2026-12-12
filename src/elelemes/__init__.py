@@ -17,7 +17,6 @@ async def amain():
         await tui_app_queue.put(msg_passing.TuiAppPrintMsg(text))
 
     await print_ptk("Hello world!\n")
-    await print_ptk(repr(commands.cmds_dict) + '\n')
 
     next_chatbot_id = 0
 

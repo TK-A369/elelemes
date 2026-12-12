@@ -1,9 +1,10 @@
-import typing
 import asyncio
+import datetime
+import typing
 
 import ollama
 
-from . import msg_passing, tools
+from . import msg_passing, tools, tui
 
 
 class ChatBot:
@@ -15,6 +16,8 @@ class ChatBot:
     input_queue: asyncio.Queue
     awaiting_msg: bool
     screen_content: str
+    chat_entries: typing.List[tui.ChatEntry]
+    chat_entries_dirty: asyncio.Event
     inference_semaphore: asyncio.Semaphore
 
     def __init__(
@@ -22,6 +25,7 @@ class ChatBot:
             chatbot_id: int,
             ollama_cl: ollama.AsyncClient,
             tui_queue: asyncio.Queue,
+            chat_entries_dirty: asyncio.Event,
             inference_semaphore: typing.Optional[asyncio.Semaphore] = None):
         self.chatbot_id = chatbot_id
         self.model_name = 'gemma4:e4b'
@@ -31,11 +35,9 @@ class ChatBot:
         self.input_queue = asyncio.Queue()
         self.awaiting_msg = True
         self.screen_content = ''
+        self.chat_entries = []
+        self.chat_entries_dirty = chat_entries_dirty
         self.inference_semaphore = inference_semaphore or asyncio.Semaphore(1)
-
-    async def print(self, s):
-        self.screen_content += s
-        await self.main_queue.put(msg_passing.MainTextMsg(self.chatbot_id, s))
 
     async def worker_task(self):
         while True:
@@ -47,9 +49,19 @@ class ChatBot:
 
                 self.awaiting_msg = False
 
-            await self.print("Generating...\n")
+            # await self.print("Generating...\n")
+            self.chat_msgs += tui.ChatSystemEntry(
+                "Generating...", datetime.datetime.now())
 
             async with self.inference_semaphore:
+                self.chat_entries.append(tui.ChatAssistantEntry(
+                    self.chatbot_id,
+                    '',
+                    None,
+                    0,
+                    0,
+                    datetime.datetime.now()))
+
                 resp_stream = await self.ollama_cl.chat(
                     model=self.model_name,
                     messages=self.llm_msgs,
@@ -64,31 +76,37 @@ class ChatBot:
                     thinking = chunk.message.thinking
                     if thinking:
                         if prev_status != 'think':
-                            await self.print("\n## Thinks:\n")
+                            # await self.print("\n## Thinks:\n")
                             prev_status = 'think'
-                        await self.print(thinking)
+                        # await self.print(thinking)
+                        self.chat_entries[-1].thinking += thinking
                         full_thinking += thinking
 
                     cont = chunk.message.content
                     if cont:
                         if prev_status != 'response':
-                            await self.print("\n## Responds:\n")
+                            # await self.print("\n## Responds:\n")
                             prev_status = 'response'
-                        await self.print(cont)
+                        # await self.print(cont)
+                        self.chat_entries[-1].msg += cont
                         full_resp += cont
 
                     tool_calls = chunk.message.tool_calls
                     if tool_calls:
-                        for tc in tool_calls:
-                            await self.print(
-                                f"\n## Calls tool {tc.function.name}\n")
+                        # for tc in tool_calls:
+                        #     await self.print(
+                        #         f"\n## Calls tool {tc.function.name}\n")
                         tool_calls_reqs.extend(tool_calls)
 
                     if chunk.done:
-                        await self.print(f"\n## Done! Tokens used: {chunk.prompt_eval_count} input and {chunk.eval_count} output\n")
+                        # await self.print(f"\n## Done! Tokens used: {chunk.prompt_eval_count} input and {chunk.eval_count} output\n")
+                        self.chat_entries[-1].in_tokens = chunk.prompt_eval_count
+                        self.chat_entries[-1].out_tokens = chunk.eval_count
                         self.awaiting_msg = True
 
-                await self.print('\n')
+                    self.chat_entries_dirty.set()
+
+                # await self.print('\n')
 
                 assistant_msg = {'role': 'assistant', 'content': full_resp}
                 if full_thinking:
@@ -101,8 +119,14 @@ class ChatBot:
                     for tc in tool_calls_reqs:
                         t_name = tc.function.name
                         t_args = tc.function.arguments
-                        await self.print(
-                            f"## Executing tool {t_name} with args {t_args}\n")
+                        # await self.print(
+                        #     f"## Executing tool {t_name} with args {t_args}\n")
+                        self.chat_entries.append(tui.ChatToolEntry(
+                            t_name,
+                            t_args,
+                            "Unknown tool!",
+                            0,
+                            datetime.datetime.now()))
 
                         t_result = None
                         # TODO
