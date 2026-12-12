@@ -71,6 +71,9 @@ class ChatSystemEntry(ChatEntry):
     msg: str
     _timestamp: datetime.datetime
 
+    def __str__(self):
+        return f"System:\n{self.msg}"
+
     @property
     def timestamp(self):
         return self._timestamp
@@ -95,10 +98,17 @@ class TuiManager:
     main_view_control: ptk.layout.controls.FormattedTextControl
     main_view_window: ptk.layout.Window
     user_input_window: ptk.layout.Window
+    chat_entries_sources: typing.Dict[str, typing.Callable[[], typing.Awaitable[typing.Iterable[ChatEntry]]]]
+    chat_entries_dirty: asyncio.Event
 
-    def __init__(self, main_queue: asyncio.Queue):
+    def __init__(
+            self,
+            main_queue: asyncio.Queue):
         self.main_queue = main_queue
         self.scroll_row = 0
+        self.chat_entries_sources = {}
+        self.chat_entries_dirty = asyncio.Event()
+        self.chat_entries_dirty.set()
 
         main_view_kb = ptk.key_binding.KeyBindings()
         self.main_view_control = ptk.layout.controls.FormattedTextControl(
@@ -176,14 +186,24 @@ class TuiManager:
 
     async def worker(self):
         while True:
-            msg = await self.tui_app_queue.get()
-            match msg:
-                case msg_passing.TuiAppPrintMsg(text):
-                    info = self.main_view_window.render_info
-                    prev_line_count = None
-                    if info is not None:
-                        prev_line_count = info.ui_content.line_count
-                    self.main_view_control.text += text
-                    if self.scroll_row + 1 == prev_line_count:
-                        self.scroll_row = self.main_view_window.render_info.ui_content.line_count - 1
-                    self.ptk_app.invalidate()
+            await self.chat_entries_dirty.wait()
+            chat_entries = []
+            for name, chat_entry_src in self.chat_entries_sources.items():
+                chat_entries.extend(await chat_entry_src())
+            chat_entries.sort(key=lambda x: x.timestamp.timestamp())
+            content = '\n\n'.join(map(str, chat_entries))
+            self.main_view_control.text = content
+            self.ptk_app.invalidate()
+            await asyncio.sleep(0.2) # To prevent update flood
+
+            # msg = await self.tui_app_queue.get()
+            # match msg:
+            #     case msg_passing.TuiAppPrintMsg(text):
+            #         info = self.main_view_window.render_info
+            #         prev_line_count = None
+            #         if info is not None:
+            #             prev_line_count = info.ui_content.line_count
+            #         self.main_view_control.text += text
+            #         if self.scroll_row + 1 == prev_line_count:
+            #             self.scroll_row = self.main_view_window.render_info.ui_content.line_count - 1
+            #         self.ptk_app.invalidate()

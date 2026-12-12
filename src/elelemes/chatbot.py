@@ -12,7 +12,7 @@ class ChatBot:
     model_name: str
     llm_msgs: typing.List[typing.Dict[str, str]]
     ollama_cl: ollama.AsyncClient
-    tui_queue: asyncio.Queue
+    main_queue: asyncio.Queue
     input_queue: asyncio.Queue
     awaiting_msg: bool
     screen_content: str
@@ -24,14 +24,14 @@ class ChatBot:
             self,
             chatbot_id: int,
             ollama_cl: ollama.AsyncClient,
-            tui_queue: asyncio.Queue,
+            main_queue: asyncio.Queue,
             chat_entries_dirty: asyncio.Event,
             inference_semaphore: typing.Optional[asyncio.Semaphore] = None):
         self.chatbot_id = chatbot_id
         self.model_name = 'gemma4:e4b'
         self.llm_msgs = []
         self.ollama_cl = ollama_cl
-        self.main_queue = tui_queue
+        self.main_queue = main_queue
         self.input_queue = asyncio.Queue()
         self.awaiting_msg = True
         self.screen_content = ''
@@ -50,8 +50,9 @@ class ChatBot:
                 self.awaiting_msg = False
 
             # await self.print("Generating...\n")
-            self.chat_msgs += tui.ChatSystemEntry(
-                "Generating...", datetime.datetime.now())
+            self.chat_entries.append(tui.ChatSystemEntry(
+                "Generating...", datetime.datetime.now()))
+            self.chat_entries_dirty.set()
 
             async with self.inference_semaphore:
                 self.chat_entries.append(tui.ChatAssistantEntry(
@@ -79,6 +80,8 @@ class ChatBot:
                             # await self.print("\n## Thinks:\n")
                             prev_status = 'think'
                         # await self.print(thinking)
+                        if self.chat_entries[-1].thinking is None:
+                            self.chat_entries[-1].thinking = ''
                         self.chat_entries[-1].thinking += thinking
                         full_thinking += thinking
 

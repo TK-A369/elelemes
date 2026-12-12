@@ -1,8 +1,9 @@
 import asyncio
-import typing
 import dataclasses
+import datetime
+import typing
 
-from . import msg_passing, chatbot
+from . import msg_passing, chatbot, tui
 
 
 @dataclasses.dataclass
@@ -70,23 +71,36 @@ def tokenize_cmd(cmd_str: str):
 
 
 class CmdExecutor:
-    print_ptk: typing.Callable[[str], None]
     main_queue: asyncio.Queue
+    chatbots: typing.Dict[int, chatbot.ChatBot]
     cmd_fns: typing.Dict[str, typing.Callable[[typing.List[str]], None]]
+    print_system: typing.Callable[[str], None]
+    cmd_system_chat_entries: typing.List[tui.ChatEntry]
+    chat_entries_dirty: asyncio.Event
 
-    def __init__(self, main_queue: asyncio.Queue, chatbots: typing.Dict[int, chatbot.ChatBot]):
+    def __init__(
+            self,
+            main_queue: asyncio.Queue,
+            chatbots: typing.Dict[int, chatbot.ChatBot],
+            chat_entries_dirty: asyncio.Event):
         self.main_queue = main_queue
         self.chatbots = chatbots
+        self.cmd_system_chat_entries = []
+        self.chat_entries_dirty = chat_entries_dirty
 
-        def print_ptk(s: str):
-            self.main_queue.put_nowait(msg_passing.MainTextMsg(None, s))
-        self.print_ptk = print_ptk
+        def print_system(s: str):
+            self.cmd_system_chat_entries.append(tui.ChatSystemEntry(
+                s,
+                datetime.datetime.now()))
+            self.chat_entries_dirty.set()
+        self.print_system = print_system
 
         async def _cmd_help(args: typing.List[str]):
-            print_ptk("Available commands:\n")
+            msg = "Available commands:"
             for c in cmds:
                 aliases = f" (a.k.a. {', '.join(c.aliases)})"
-                print_ptk(f" - {c.name}{aliases} - {c.descr}\n")
+                msg += f"\n - {c.name}{aliases} - {c.descr}"
+            print_system(msg)
 
         async def _cmd_exit(args: typing.List[str]):
             self.main_queue.put_nowait(msg_passing.MainShutdown())
@@ -96,13 +110,16 @@ class CmdExecutor:
 
         async def _cmd_attach(args: typing.List[str]):
             if len(args) == 2:
-                self.main_queue.put_nowait(msg_passing.MainAttachChatbot(int(args[1])))
+                self.main_queue.put_nowait(
+                    msg_passing.MainAttachChatbot(int(args[1])))
             else:
-                print_ptk("Usage: /attach [id]\n")
+                print_system("Usage: /attach [id]")
 
-        async def _cmd_list(args:typing.List[str]):
-            chatbots_descrs = [f" - {cb_id} ({cb.model_name})" for cb_id, cb in chatbots.items()]
-            print_ptk(f"Existing chatbots: \n{'\n'.join(chatbots_descrs)}\n")
+        async def _cmd_list(args: typing.List[str]):
+            chatbots_descrs = [
+                f" - {cb_id} ({cb.model_name})" for cb_id, cb in chatbots.items()]
+            print_system(
+                f"Existing chatbots:\n{'\n'.join(chatbots_descrs)}")
 
         self.cmd_fns = {
             'help': _cmd_help,
@@ -117,5 +134,10 @@ class CmdExecutor:
             cmd = cmds_dict[tokens[0]]
             await self.cmd_fns[cmd.name](tokens)
         else:
-            self.print_ptk(
-                f"Command \"/{tokens[0]}\" doesn't exist - type /help for a list of available commands\n")
+            self.print_system(
+                f"Command \"/{tokens[0]}\" doesn't exist - type /help for a list of available commands")
+
+    def make_cmd_system_chat_entries_source(self):
+        async def cmd_system_chat_entries_source():
+            return self.cmd_system_chat_entries
+        return cmd_system_chat_entries_source
