@@ -18,6 +18,7 @@ class ChatBot:
     screen_content: str
     chat_entries: typing.List[tui.ChatEntry]
     chat_entries_dirty: asyncio.Event
+    tool_caller: tools.ToolCaller
     inference_semaphore: asyncio.Semaphore
 
     def __init__(
@@ -26,6 +27,7 @@ class ChatBot:
             ollama_cl: ollama.AsyncClient,
             main_queue: asyncio.Queue,
             chat_entries_dirty: asyncio.Event,
+            tool_caller: tools.ToolCaller,
             inference_semaphore: typing.Optional[asyncio.Semaphore] = None):
         self.chatbot_id = chatbot_id
         self.model_name = 'gemma4:e4b'
@@ -37,6 +39,7 @@ class ChatBot:
         self.screen_content = ''
         self.chat_entries = []
         self.chat_entries_dirty = chat_entries_dirty
+        self.tool_caller = tool_caller
         self.inference_semaphore = inference_semaphore or asyncio.Semaphore(1)
 
     async def worker_task(self):
@@ -125,22 +128,17 @@ class ChatBot:
                 self.llm_msgs.append(assistant_msg)
 
                 if len(tool_calls_reqs) > 0:
-                    for tc in tool_calls_reqs:
+                    tools_results = await self.tool_caller.call_tools(tool_calls_reqs)
+                    for tc, result in zip(tool_calls_reqs, tools_results):
                         t_name = tc.function.name
                         t_args = tc.function.arguments
-                        # await self.print(
-                        #     f"## Executing tool {t_name} with args {t_args}\n")
                         self.chat_entries.append(tui.ChatToolEntry(
                             self.chatbot_id,
                             t_name,
                             t_args,
-                            "Unknown tool!",
+                            result['content'],
                             0,
                             datetime.datetime.now()))
-
-                        t_result = None
-                        # TODO
-                        t_result = 'Unknown tool!'
-                        self.llm_msgs.append(
-                            {'role': 'tool', 'tool_name': t_name, 'content': str(t_result)})
+                    self.llm_msgs.extend(tools_results)
                     self.awaiting_msg = False
+                    self.chat_entries_dirty.set()

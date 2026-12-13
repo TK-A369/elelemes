@@ -4,7 +4,7 @@ import typing
 
 import ollama
 
-from . import tui, chatbot, msg_passing, commands
+from . import tui, chatbot, msg_passing, commands, tools
 
 
 async def amain():
@@ -42,6 +42,8 @@ async def amain():
     inference_semaphore = asyncio.Semaphore(1)
     attached_chatbot: typing.Optional[int] = None
 
+    tool_caller = tools.ToolCaller(tui_manager.chat_entries_dirty)
+
     async def attach_chatbot(chatbot_id: typing.Optional[int]):
         nonlocal attached_chatbot
         if chatbot_id is None or chatbot_id in chatbots:
@@ -69,6 +71,7 @@ async def amain():
             ollama_cl,
             main_queue,
             tui_manager.chat_entries_dirty,
+            tool_caller,
             inference_semaphore)
         chatbots[cb_id] = cb
         await attach_chatbot(cb_id)
@@ -120,6 +123,7 @@ async def amain():
 
             case msg_passing.MainAttachChatbot(chatbot_id):
                 await attach_chatbot(chatbot_id)
+
 
 def main():
     asyncio.run(amain())

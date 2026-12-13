@@ -80,7 +80,7 @@ class ChatToolEntry(ChatEntry):
     _timestamp: datetime.datetime
 
     def __str__(self):
-        return f"Tool {self.tool_name}({repr(self.tool_args)}) -> {self.chatbot_id}:\n{self.tool_resp}\n(took {self.tool_duration}s)"
+        return f"Tool {self.tool_name}({repr(self.tool_args)}) -> chatbot {self.chatbot_id}:\n{self.tool_resp}\n(took {self.tool_duration}s)"
 
     @property
     def timestamp(self):

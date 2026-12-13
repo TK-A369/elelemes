@@ -1,8 +1,10 @@
+import asyncio
 import dataclasses
 import typing
 
 import ollama
 
+from . import tui
 
 @dataclasses.dataclass
 class ToolDefinition:
@@ -73,17 +75,22 @@ tools_list = [
     for t in tools_defs]
 
 class ToolCaller:
-    def __init__(self):
-        self.tools_fns = {}
+    tools_fns: typing.Dict[str, typing.Callable[[dict], typing.Awaitable[str]]]
+    chat_entries: typing.List[tui.ChatEntry]
+    chat_entries_dirty: asyncio.Event
 
-    async def call_tools(tool_calls_reqs):
+    def __init__(self, chat_entries_dirty: asyncio.Event):
+        self.tools_fns = {
+                'power': ToolCaller._tool_power}
+        self.chat_entries = []
+        self.chat_entries_dirty = chat_entries_dirty
+
+    async def call_tools(self, tool_calls_reqs) -> typing.List[typing.Dict[str, typing.Any]]:
         response_msgs = []
 
         for tc in tool_calls_reqs:
             t_name = tc.function.name
             t_args = tc.function.arguments
-            await self.print(
-                f"## Executing tool {t_name} with args {t_args}\n")
 
             if t_name in self.tools_fns:
                 t_result = await self.tools_fns[t_name](t_args)
@@ -93,3 +100,9 @@ class ToolCaller:
                 {'role': 'tool', 'tool_name': t_name, 'content': str(t_result)})
 
         return response_msgs
+    
+    @staticmethod
+    async def _tool_power(args: dict):
+        a = args['a']
+        b = args['b']
+        return f"{a**b}"
