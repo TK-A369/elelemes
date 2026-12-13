@@ -49,11 +49,16 @@ class ChatAssistantEntry(ChatEntry):
     msg: str
     thinking: typing.Optional[str]
     in_tokens: int
+    in_dur: float
     out_tokens: int
+    out_dur: float
+    done: bool
     _timestamp: datetime.datetime
 
     def __str__(self):
-        tokens_str = f"(tokens usage: {self.in_tokens} input and {self.out_tokens} output)"
+        in_time_rate = f" (took {self.in_dur :.1f}s - {self.in_tokens/self.in_dur :.2f}tok/s)" if self.in_dur > 0 else ""
+        out_time_rate = f" (took {self.out_dur :.1f}s - {self.out_tokens/self.out_dur :.2f}tok/s)" if self.out_dur > 0 else ""
+        tokens_str = f"Done! (tokens usage: {self.in_tokens} input{in_time_rate} and {self.out_tokens} output{out_time_rate})" if self.done else "In progress..."
         thinking_str = f"Thinks:\n{self.thinking}\n" if self.thinking is not None else ""
         return f"Chatbot:\n{thinking_str}Responds:\n{self.msg}\n{tokens_str}"
 

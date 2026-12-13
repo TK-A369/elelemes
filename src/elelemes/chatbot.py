@@ -60,7 +60,10 @@ class ChatBot:
                     '',
                     None,
                     0,
+                    0.0,
                     0,
+                    0.0,
+                    False,
                     datetime.datetime.now()))
 
                 resp_stream = await self.ollama_cl.chat(
@@ -101,10 +104,13 @@ class ChatBot:
                         #         f"\n## Calls tool {tc.function.name}\n")
                         tool_calls_reqs.extend(tool_calls)
 
+                    self.chat_entries[-1].in_tokens = chunk.prompt_eval_count
+                    self.chat_entries[-1].in_dur = (chunk.prompt_eval_duration or 0) / (10**9)
+                    self.chat_entries[-1].out_tokens = chunk.eval_count
+                    self.chat_entries[-1].out_dur = (chunk.eval_duration or 0) / (10**9)
                     if chunk.done:
                         # await self.print(f"\n## Done! Tokens used: {chunk.prompt_eval_count} input and {chunk.eval_count} output\n")
-                        self.chat_entries[-1].in_tokens = chunk.prompt_eval_count
-                        self.chat_entries[-1].out_tokens = chunk.eval_count
+                        self.chat_entries[-1].done = True
                         self.awaiting_msg = True
 
                     self.chat_entries_dirty.set()
