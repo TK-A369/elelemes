@@ -43,21 +43,28 @@ class ChatBot:
         self.inference_semaphore = inference_semaphore or asyncio.Semaphore(1)
 
     async def worker_task(self):
+        user_msg_idx = -1
         while True:
             if self.awaiting_msg:
                 await self.main_queue.put(
                     msg_passing.MainAwaitInputMsg(self.chatbot_id))
                 in_msg = await self.input_queue.get()
                 self.llm_msgs.append({'role': 'user', 'content': in_msg})
+                user_msg_idx = len(self.llm_msgs) - 1
 
                 self.awaiting_msg = False
 
-            # await self.print("Generating...\n")
             self.chat_entries.append(tui.ChatSystemEntry(
                 "Generating...", datetime.datetime.now()))
             self.chat_entries_dirty.set()
 
             async with self.inference_semaphore:
+                llm_msgs_stripped_thinking = [
+                    (msg if i > user_msg_idx else {k: v for k, v in msg.items() if k != 'thinking'}) \
+                    for i, msg in enumerate(self.llm_msgs)]
+                # self.chat_entries.append(tui.ChatSystemEntry(
+                #     f"llm_msgs = {llm_msgs_stripped_thinking !r}", datetime.datetime.now()))
+
                 self.chat_entries.append(tui.ChatAssistantEntry(
                     self.chatbot_id,
                     '',
