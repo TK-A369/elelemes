@@ -34,7 +34,7 @@ cmds = [
         'list',
         ['ls'],
         "List all current chatbots")]
-cmds_dict = {name: cmd for cmd in cmds for name in [cmd.name] + cmd.aliases}
+cmds_dict = {name: cmd for cmd in cmds for name in [cmd.name, *cmd.aliases]}
 
 
 def tokenize_cmd(cmd_str: str):
@@ -73,7 +73,7 @@ def tokenize_cmd(cmd_str: str):
 class CmdExecutor:
     main_queue: asyncio.Queue
     chatbots: typing.Dict[int, chatbot.ChatBot]
-    cmd_fns: typing.Dict[str, typing.Callable[[typing.List[str]], None]]
+    cmd_fns: typing.Dict[str, typing.Callable[[typing.List[str]], typing.Awaitable[None]]]
     print_system: typing.Callable[[str], None]
     cmd_system_chat_entries: typing.List[tui.ChatEntry]
     chat_entries_dirty: asyncio.Event

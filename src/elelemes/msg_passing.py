@@ -1,5 +1,4 @@
 import abc
-import asyncio
 import dataclasses
 import typing
 
@@ -47,8 +46,3 @@ class MainAttachChatbot(MainMsg):
 # ===
 class TuiAppMsg(abc.ABC):
     pass
-
-
-@dataclasses.dataclass
-class TuiAppPrintMsg(TuiAppMsg):
-    text: str

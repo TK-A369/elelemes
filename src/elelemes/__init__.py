@@ -1,11 +1,10 @@
 import asyncio
 import datetime
+import typing
 
-# import aioconsole as aioc
-import prompt_toolkit as ptk
 import ollama
 
-from . import tools, tui, chatbot, msg_passing, commands
+from . import tui, chatbot, msg_passing, commands
 
 
 async def amain():
