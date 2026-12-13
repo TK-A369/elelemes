@@ -125,6 +125,7 @@ class ChatBot:
                         # await self.print(
                         #     f"## Executing tool {t_name} with args {t_args}\n")
                         self.chat_entries.append(tui.ChatToolEntry(
+                            self.chatbot_id,
                             t_name,
                             t_args,
                             "Unknown tool!",

@@ -42,7 +42,25 @@ async def amain():
     inference_semaphore = asyncio.Semaphore(1)
     attached_chatbot: typing.Optional[int] = None
 
-    def new_chatbot():
+    async def attach_chatbot(chatbot_id: typing.Optional[int]):
+        nonlocal attached_chatbot
+        if chatbot_id is None or chatbot_id in chatbots:
+            msg = '=' * 10 + '\n'
+            if attached_chatbot is not None:
+                msg += f"Detaching from chatbot {attached_chatbot}\n"
+            if chatbot_id is not None:
+                msg += f"Attaching to chatbot {chatbot_id}\n"
+            attached_chatbot = chatbot_id
+            msg += '=' * 10
+            # if chatbot_id is not None:
+            #     await print_main_system(chatbots[chatbot_id].screen_content)
+            await print_main_system(msg)
+        else:
+            await print_main_system(f"Chatbot with ID {chatbot_id} doesn't exist")
+        tui_manager.attached_chatbot = chatbot_id
+        tui_manager.chat_entries_dirty.set()
+
+    async def new_chatbot():
         nonlocal chatbots
         nonlocal attached_chatbot
         cb_id = get_chatbot_id()
@@ -53,13 +71,13 @@ async def amain():
             tui_manager.chat_entries_dirty,
             inference_semaphore)
         chatbots[cb_id] = cb
-        attached_chatbot = cb_id
+        await attach_chatbot(cb_id)
         asyncio.create_task(cb.worker_task())
 
         async def cb_chat_entries_source():
             return cb.chat_entries
         tui_manager.chat_entries_sources[f'cb_{cb_id}'] = cb_chat_entries_source
-    new_chatbot()
+    await new_chatbot()
 
     cmd_executor = commands.CmdExecutor(
         main_queue,
@@ -101,21 +119,7 @@ async def amain():
                 break
 
             case msg_passing.MainAttachChatbot(chatbot_id):
-                if chatbot_id is None or chatbot_id in chatbots:
-                    msg = '=' * 10 + '\n'
-                    if attached_chatbot is not None:
-                        msg += f"Detaching from chatbot {attached_chatbot}\n"
-                    if chatbot_id is not None:
-                        msg += f"Attaching to chatbot {chatbot_id}\n"
-                    attached_chatbot = chatbot_id
-                    msg += '=' * 10
-                    # if chatbot_id is not None:
-                    #     await print_main_system(chatbots[chatbot_id].screen_content)
-                    await print_main_system(msg)
-                else:
-                    await print_main_system(f"Chatbot with ID {chatbot_id} doesn't exist")
-                tui_manager.chat_entries_dirty.set()
-
+                await attach_chatbot(chatbot_id)
 
 def main():
     asyncio.run(amain())
