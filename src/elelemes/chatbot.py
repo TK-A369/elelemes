@@ -52,6 +52,11 @@ class ChatBot:
                 self.llm_msgs.append({'role': 'user', 'content': in_msg})
                 user_msg_idx = len(self.llm_msgs) - 1
 
+                self.chat_entries.append(tui.ChatUserEntry(
+                    self.chatbot_id,
+                    in_msg,
+                    datetime.datetime.now()))
+
                 self.awaiting_msg = False
 
             self.chat_entries.append(tui.ChatSystemEntry(
