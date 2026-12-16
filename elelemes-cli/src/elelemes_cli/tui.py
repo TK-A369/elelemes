@@ -237,6 +237,7 @@ class TuiManager:
     async def worker(self):
         while True:
             await self.chat_entries_dirty.wait()
+            self.chat_entries_dirty.clear()
             chat_entries: typing.List[ChatEntry] = []
             for chat_entry_src in self.chat_entries_sources.values():
                 chat_entries.extend(await chat_entry_src())
@@ -249,4 +250,4 @@ class TuiManager:
             if self.autoscroll and render_info is not None:
                 self.scroll_row = render_info.ui_content.line_count - 1
             self.ptk_app.invalidate()
-            await asyncio.sleep(0.2)  # To prevent update flood
+            # await asyncio.sleep(0.2)  # To prevent update flood
