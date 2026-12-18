@@ -1,0 +1,12 @@
+FROM debian:trixie
+
+RUN apt update && \
+	apt install -y python3 python3-installer pipx
+# RUN python3 -m installer /root/elelemes_delegate-0.0.1-py3-none-any.whl
+RUN pipx install hatch
+
+# COPY dist/elelemes_delegate-0.0.1-py3-none-any.whl /root/
+COPY . /root/elelemes-delegate/
+
+WORKDIR /root/elelemes-delegate/
+RUN /root/.local/bin/hatch run python3 --version
